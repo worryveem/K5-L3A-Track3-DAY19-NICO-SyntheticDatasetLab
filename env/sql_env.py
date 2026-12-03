@@ -472,6 +472,11 @@ def _compare(ref_rows, ref_ncols, got_rows, got_ncols, ordered):
             order_only = True
     if order_only:
         return "wrong_order: đúng các dòng nhưng sai thứ tự sắp xếp"
+    # So chặt kiểu dữ liệu: 5 khác '5'. Chỉ để báo lý do rõ hơn, không làm lỏng phép so.
+    as_text = Counter(tuple(str(v) for v in r) for r in ref)
+    perms = permutations(range(ref_ncols)) if ref_ncols <= 4 else [tuple(range(ref_ncols))]
+    if any(Counter(tuple(str(r[i]) for i in p) for r in base) == as_text for p in perms):
+        return "wrong_type: đúng giá trị nhưng sai kiểu dữ liệu (vd '5' thay vì 5)"
     return f"wrong_rows: cần {len(ref)} dòng, nhận {len(base)} (hoặc giá trị khác)"
 
 

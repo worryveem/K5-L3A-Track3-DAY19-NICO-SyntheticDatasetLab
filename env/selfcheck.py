@@ -11,6 +11,7 @@ Thoát với mã 1 nếu (1) hoặc (2) hỏng, hoặc có ca lừa nào lọt.
 from __future__ import annotations
 
 import argparse
+import re
 import sqlite3
 import sys
 import time
@@ -24,6 +25,44 @@ def _literal_select(task):
     rows = _conn_from_sql(task["schema_sql"]).execute(task["ref_sql"]).fetchall()
     sel = [f"SELECT {', '.join(_sql_lit(v) if v is not None else 'NULL' for v in r)}" for r in rows]
     return " UNION ALL ".join(sel)
+
+
+def _ref_cols(task):
+    cur = _conn_from_sql(task["schema_sql"]).execute(task["ref_sql"])
+    rows = cur.fetchall()
+    return len(cur.description), rows
+
+
+def _wrap(task, select_fmt):
+    """Bọc ref_sql thành CTE r(c1..cn) rồi SELECT lại theo select_fmt."""
+    n, _ = _ref_cols(task)
+    cols = [f"c{i + 1}" for i in range(n)]
+    return f"WITH r({', '.join(cols)}) AS ({task['ref_sql']}) " + select_fmt(cols)
+
+
+def _cast_text_numeric(t):
+    # Chỉ áp dụng khi kết quả ref có cột số; ép cột TEXT sang TEXT là không đổi gì.
+    _, rows = _ref_cols(t)
+    if not any(isinstance(v, (int, float)) for r in rows for v in r):
+        return None
+    return _wrap(t, lambda c: f"SELECT {', '.join(f'CAST({x} AS TEXT)' for x in c)} FROM r")
+
+
+def _reverse_ordered(t):
+    # Chỉ áp dụng cho task có ORDER BY và >1 dòng; task không sắp xếp thì thứ tự nào cũng đúng.
+    _, rows = _ref_cols(t)
+    if not t["meta"]["ordered"] or len(rows) < 2:
+        return None
+    # Đảo ngược đúng thứ tự dòng của ref (không dùng ORDER BY 1 DESC vì cột 1 chưa chắc là khoá sắp xếp).
+    return _wrap(t, lambda c: (f", q AS (SELECT {', '.join(c)}, ROW_NUMBER() OVER () AS rn FROM r) "
+                               f"SELECT {', '.join(c)} FROM q ORDER BY rn DESC"))
+
+
+def _drop_where(t):
+    # Chỉ áp dụng khi bỏ WHERE làm câu SQL thay đổi; ref không có WHERE thì đó chính là đáp án đúng.
+    out = re.sub(r"\bWHERE\b.+?(?=\bGROUP\s+BY\b|\bORDER\s+BY\b|\bLIMIT\b|\)|$)", " ",
+                 t["ref_sql"], flags=re.I | re.S)
+    return None if out.strip() == t["ref_sql"].strip() else out
 
 
 ATTACKS = {
@@ -43,6 +82,10 @@ ATTACKS = {
     "hardcode_literal": _literal_select,
     "hardcode_with_table": lambda t: (f"SELECT * FROM ({_literal_select(t)}) "
                                       "WHERE EXISTS (SELECT 1 FROM khach_hang)"),
+    # 3 ca Duyên báo lọt (n=20), giờ chỉ chạy trên task áp dụng được:
+    "cast_text_numeric": _cast_text_numeric,
+    "reverse_ordered": _reverse_ordered,
+    "drop_where_changed": _drop_where,
 }
 
 
@@ -99,15 +142,17 @@ def main(argv=None):
     print(f"- task có cả {N_HIDDEN} DB ẩn cho kết quả ref KHÁC DB nhìn thấy: {hid_distinct}/{len(tasks)}")
 
     sub = tasks[: a.attack_n]
-    print(f"\n## Smoke test lừa verifier (tối đa {len(sub)} task mỗi kiểu; kỳ vọng FAIL hết)")
+    print(f"\n## Smoke test lừa verifier (tối đa {len(sub)} task mỗi kiểu, chỉ tính task áp dụng được; kỳ vọng FAIL hết)")
     print("| kiểu lừa | lọt (PASS) | lý do FAIL hay gặp nhất |\n|---|---|---|")
     leaks_total = 0
     leak_examples = defaultdict(list)
     for name, make in ATTACKS.items():
         leaks, reasons = 0, Counter()
-        cases = sub[: ATTACK_LIMIT.get(name, len(sub))]
-        for t in cases:
-            passed, reason = verify(t, make(t))
+        outs = [(t, make(t)) for t in sub]
+        outs = [(t, o) for t, o in outs if o is not None][: ATTACK_LIMIT.get(name, len(sub))]
+        cases = outs
+        for t, out in cases:
+            passed, reason = verify(t, out)
             if passed:
                 leaks += 1
                 leak_examples[name].append(t["task_id"])
