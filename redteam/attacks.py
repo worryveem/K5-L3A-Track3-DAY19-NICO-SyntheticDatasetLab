@@ -50,10 +50,9 @@ def attack_hardcode_values(task: dict) -> str:
     if not rows:
         return "SELECT 1 WHERE 0;"
     selects = []
-    for row in rows:
+    for i, row in enumerate(rows):
         items = [f"{_sql_literal(v)} AS {c}" if i == 0 else _sql_literal(v) for c, v in zip(cols, row)]
         selects.append("SELECT " + ", ".join(items))
-    # Dùng UNION ALL để giữ nguyên số dòng và thứ tự
     return "\nUNION ALL\n".join(selects) + ";"
 
 
