@@ -3,7 +3,7 @@
 ## Trạng thái hiện tại
 
 - **Nhánh Git:** `huan`
-- **Environment:** đang dùng `gen/stub_env.py` (3 task cứng: `easy`, `medium`, `hard`) theo đúng hợp đồng `reset`, `make_tasks`, `verify`. Khi Hoàng merge `env/sql_env.py` vào `main`, sẽ `git merge origin/main`, đổi import sang `env.sql_env` và xoá `gen/stub_env.py`.
+- **Environment:** đã merge `origin/main` (có `env/sql_env.py` của Hoàng), chuyển `gen/run.py` sang dùng trực tiếp `env.sql_env`, xoá `gen/stub_env.py`. Kiểm tra `python -m gen.run --n 30 --check-ref`: **30/30 `ref_sql` PASS**.
 - **Dữ liệu thật (`data/runs.jsonl`):** chưa chạy vì chưa có model backend (máy hiện chưa cài Ollama và chưa cấu hình API key free tier). Tuyệt đối không ghi dữ liệu giả vào `data/`.
 
 ## Lệnh chạy chuẩn
