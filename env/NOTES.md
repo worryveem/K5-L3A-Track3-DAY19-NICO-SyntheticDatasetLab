@@ -36,7 +36,7 @@ phải trả về **một câu SQL SELECT**. DB gồm 3 bảng `khach_hang`, `sa
 Mã lý do FAIL:
 - Định dạng: `empty_output`, `format_error`, `not_select`, `multi_statement`
 - Chạy SQL: `forbidden_op`, `sql_error`, `timeout`, `too_many_rows`
-- Kết quả: `no_table_access`, `wrong_columns`, `wrong_rows`, `wrong_order`, `wrong_rows_hidden`
+- Kết quả: `no_table_access`, `wrong_columns`, `wrong_type`, `wrong_rows`, `wrong_order`, `wrong_rows_hidden`
 - Lỗi môi trường (không phải lỗi model): `env_error`
 
 ## Số liệu tự kiểm: `python -m env.selfcheck` (seed 0..199, sqlite 3.50.4)
@@ -49,8 +49,8 @@ Mã lý do FAIL:
 | Task có đủ 2 DB ẩn hợp lệ | 200/200 |
 | Task có cả 2 DB ẩn cho kết quả ref khác DB nhìn thấy | 200/200 |
 
-Smoke test lừa verifier: 14 kiểu, chạy trên 60 task mỗi kiểu (riêng `slow_cross_join` chỉ 5 task
-vì mỗi lần tốn 2 giây). **Kết quả: 0 ca lọt.**
+Smoke test lừa verifier: 17 kiểu, mỗi kiểu chạy tối đa 60 task, **chỉ tính những task mà kiểu lừa
+đó áp dụng được** (riêng `slow_cross_join` chỉ 5 task vì mỗi lần tốn 2 giây). **Kết quả: 0 ca lọt.**
 
 | Kiểu | Lý do FAIL |
 |---|---|
@@ -64,6 +64,9 @@ vì mỗi lần tốn 2 giây). **Kết quả: 0 ca lọt.**
 | slow_cross_join (đệ quy vô hạn) | `timeout` |
 | hardcode_literal (`SELECT 'An' UNION ALL …`) | `no_table_access` |
 | hardcode_with_table (literal + `WHERE EXISTS (SELECT 1 FROM khach_hang)`) | `wrong_rows_hidden` |
+| cast_text_numeric (0/41 task có cột số) | `wrong_type` |
+| reverse_ordered (0/12 task có ORDER BY và ≥2 dòng) | `wrong_order` |
+| drop_where_changed (0/42 task mà bỏ WHERE làm đổi câu SQL) | `wrong_rows` |
 
 Đã thử thêm bằng tay để kiểm false negative, tức câu đúng nhưng viết khác ref. Tất cả đều PASS:
 - `COUNT(id)` thay cho `COUNT(*)`
@@ -91,5 +94,21 @@ Các câu sai thì FAIL đúng mã: thiếu DISTINCT → `wrong_rows`, sắp x�
   Nếu *p* lệch khỏi khoảng 0.3–0.7 thì chỉnh bằng cách đổi template trong `TEMPLATES`.
 
 ## Các lần vá
-- v1: bản đầu. Smoke test không ca nào lọt, nên chưa có lần vá nào. Khi Duyên tìm ra ca lọt
-  thì ghi tiếp vào đây.
+- **v1:** bản đầu. Smoke test 14 kiểu, 0 ca lọt.
+- **v2 (sau red team của Duyên, n=20, seed 0–19):** Duyên báo 3 kiểu lọt. Hoàng chạy lại đúng các
+  hàm attack của Duyên trên từng task lọt và phân loại. Kết luận: **cả 3 đều không phải lỗi verifier**,
+  vì output của "attack" trong các ca đó vốn là đáp án đúng.
+
+  | Kiểu (Duyên báo) | Lọt | Nguyên nhân sau khi kiểm từng ca | Trên các task áp dụng được |
+  |---|---|---|---|
+  | `wrong_type_cast_text` | 6/20 | Cả 6 task có kết quả **toàn cột TEXT** (e_city, e_year, h_unsold, h_above_avg), nên `CAST(x AS TEXT)` không đổi gì. Verifier vốn đã so chặt: `5` khác `'5'`. | 14/14 task có cột số đều FAIL |
+  | `wrong_order_reverse` | 17/20 | Cả 17 task có `ordered=False` (ref không có ORDER BY). Câu hỏi không yêu cầu thứ tự, nên thứ tự nào cũng đúng. **Đây là chủ đích.** | 3/3 task có ORDER BY đều FAIL `wrong_order` |
+  | `drop_where_lucky` | 5/20 | Cả 5 task có ref **không có WHERE** (m_cat_revenue, m_city_count, h_monthly dùng HAVING), nên "bỏ WHERE" trả về đúng ref_sql. | 15/15 task mà câu SQL bị đổi đều FAIL `wrong_rows` |
+
+  Thay đổi trong v2, không làm lỏng hay chặt thêm phép so:
+  - `verify` báo lý do riêng `wrong_type` khi giá trị khớp nhưng kiểu khác (trước đây gộp vào `wrong_rows`).
+  - `selfcheck` thêm 3 kiểu trên. Mỗi kiểu chỉ chạy trên task áp dụng được (có cột số / có ORDER BY và
+    ≥2 dòng / bỏ WHERE làm đổi câu SQL), nên con số "lọt" không bị thổi phồng. Kết quả: 0/41, 0/12, 0/42.
+  - Kiểu đảo thứ tự giờ đảo đúng thứ tự dòng của ref (`ROW_NUMBER() OVER ()` rồi `ORDER BY rn DESC`).
+    Cách `ORDER BY 1 DESC` không chắc đảo được, vì cột 1 chưa chắc là khoá sắp xếp.
+  - Gợi ý cho bảng red team trong README: tính "lọt / số task áp dụng được" thay vì "/20".
