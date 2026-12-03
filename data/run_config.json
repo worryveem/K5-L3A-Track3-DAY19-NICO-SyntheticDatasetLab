@@ -1,0 +1,17 @@
+{
+  "model": "qwen2.5:1.5b",
+  "provider": "ollama",
+  "base_url": "http://localhost:11434",
+  "temperature": 0.7,
+  "timeout": 60.0,
+  "n": 30,
+  "k": 4,
+  "start_seed": 0,
+  "out": "data/runs.jsonl",
+  "env_source": "env.sql_env",
+  "started_at": "2026-12-03T14:26:36.802708+07:00",
+  "finished_at": "2026-12-03T14:39:03.536773+07:00",
+  "elapsed_seconds": 746.73,
+  "total_runs": 120,
+  "command": "python -m gen.run --n 30 --k 4 --start-seed 0 --model qwen2.5:1.5b --out data/runs.jsonl"
+}

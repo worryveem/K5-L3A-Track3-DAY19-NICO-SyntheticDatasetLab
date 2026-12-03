@@ -72,10 +72,29 @@ def _http_post_json(
     timeout: float,
 ) -> dict[str, Any]:
     data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = resp.read().decode("utf-8", errors="replace")
-    return json.loads(body)
+    # Cloudflare (Groq, ...) chặn User-Agent mặc định "Python-urllib" với lỗi 403/1010.
+    headers = {"User-Agent": "synthetic-dataset-lab/1.0", **headers}
+    # 429 (rate limit) / 5xx là lỗi hạ tầng, không phải lỗi của model: chờ rồi thử lại
+    # để không ghi nhầm thành FAIL trong dataset.
+    max_retries = 6
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+            return json.loads(body)
+        except urllib.error.HTTPError as exc:
+            if attempt == max_retries or not (exc.code == 429 or exc.code >= 500):
+                raise
+            retry_after = exc.headers.get("retry-after") if exc.headers else None
+            try:
+                wait = float(retry_after) if retry_after else 0.0
+            except ValueError:
+                wait = 0.0
+            wait = max(wait, min(60.0, 2.0 * (2**attempt)))
+            print(f"  [retry] HTTP {exc.code}, chờ {wait:.0f}s (lần {attempt + 1}/{max_retries})", flush=True)
+            time.sleep(wait)
+    raise RuntimeError("unreachable")
 
 
 def call_model(

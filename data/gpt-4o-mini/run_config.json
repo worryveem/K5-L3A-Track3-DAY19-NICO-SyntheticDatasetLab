@@ -1,0 +1,17 @@
+{
+  "model": "gpt-4o-mini",
+  "provider": "openai",
+  "base_url": "https://api.openai.com/v1",
+  "temperature": 0.7,
+  "timeout": 60.0,
+  "n": 30,
+  "k": 4,
+  "start_seed": 0,
+  "out": "data/runs.jsonl",
+  "env_source": "env.sql_env",
+  "started_at": "2026-12-03T12:30:48.385104+07:00",
+  "finished_at": "2026-12-03T12:34:44.293143+07:00",
+  "elapsed_seconds": 235.91,
+  "total_runs": 120,
+  "command": "python -m gen.run --n 30 --k 4 --start-seed 0 --provider openai --model gpt-4o-mini --sleep 0.3 --out data/runs.jsonl"
+}
