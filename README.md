@@ -72,7 +72,7 @@ Chạy `python -m redteam.test_redteam --n 20` (seed 0–19; chi tiết trước
 Trong **49 lượt bị loại** (`data/rejected.jsonl`), các nhóm lý do chính gồm:
 - **`sql_error` (28 lượt / 57.1% số bị loại):** Model bịa tên cột không có trong schema (`khach_hang.ten`, `san_pham.gia`, `don_hang.gia`, `d.cate`), lỗi cú pháp (`near "FROM"`, `near "tiêu"`), gọi hàm MySQL/BigQuery không có trên SQLite (`DATE_FORMAT`, `FORMAT_DATE`), hoặc cột mơ hồ (`ambiguous column name: id`).
 - **`wrong_rows` (18 lượt / 36.7%):** SQL chạy được nhưng sai điều kiện lọc/nhóm nên trả lệch số dòng hoặc sai giá trị.
-- **`wrong_rows_hidden` (2 lượt / 4.1%):** Đúng trên DB nhìn thấy nhưng sai trên DB ẩn `hidden#1` (điều kiện ăn may/hardcode).
+- **`wrong_rows_hidden` (2 lượt / 4.1%):** Đều rơi vào `sql-00022` — đây là ca biên (model tự thêm điều kiện lọc danh mục `'Gia dụng'` mà đề không yêu cầu, nên đúng trên DB nhìn thấy nhưng sai trên DB ẩn `hidden#1`), không phải hardcode.
 - **`wrong_columns` (1 lượt / 2.0%):** Trả thừa cột (cần 2 cột, nhận 3).
 
 Xem phân tích chi tiết các mẫu đại diện kèm SQL thật tại [`redteam/rejected_examples.md`](redteam/rejected_examples.md).
@@ -83,6 +83,9 @@ Xem phân tích chi tiết các mẫu đại diện kèm SQL thật tại [`redt
 - **Định dạng chặt:** SQL đúng nhưng có lời dẫn phía trước mà không bọc trong khối ```` ``` ```` bị FAIL (`not_select`), có thể làm pass rate thấp hơn năng lực SQL thực của model.
 - **Phạm vi dữ liệu hẹp:** Chỉ 15 template tiếng Việt, dữ liệu năm 2024, không có giá trị `NULL`; timeout 2 giây theo thời gian thực phụ thuộc cấu hình máy.
 - **Phân bố độ khó lệch ở `qwen2.5:1.5b`:** Nhóm `easy` đạt `p = 0.900` (khá dễ) trong khi `hard` chỉ đạt `p = 0.275` và còn 8/30 task (26.7%) toàn FAIL, chưa đủ mẫu `kept` cho mọi task khó.
+- **Kiểm tra tay trên dữ liệu thật:** Đọc kiểm dữ liệu thật cho thấy **20/20 lượt PASS đều đúng**; trong **21 lượt FAIL** (không phải lỗi SQL) có **19 lượt chấm đúng** và **2 ca biên** (`sql-00022` thêm điều kiện danh mục thừa), xác nhận verifier phân biệt đúng/sai đáng tin cậy.
+- **Độ rõ của câu hỏi `m_cat_revenue`:** Câu hỏi ở template `m_cat_revenue` dễ gây hiểu sai về đơn vị; nhóm giữ nguyên `env/` để đảm bảo toàn bộ dataset đã sinh tái tạo lại được chính xác.
+
 ## 8. Cách chạy lại từ đầu
 
 ```bash
@@ -92,5 +95,8 @@ python -m env.selfcheck
 # 2. Chạy red-team thử lừa verifier
 python -m redteam.test_redteam --n 20
 
-# 3. Tính lại toàn bộ số liệu thống kê từ dữ liệu đã chạy
+# 3. Tính lại số liệu thống kê, lọc kept/rejected và kiểm tra độ khó theo template
 python -m gen.stats data/runs.jsonl
+python -m gen.filter data/runs.jsonl --kept data/kept.jsonl --rejected data/rejected.jsonl
+python -m env.difficulty data/runs.jsonl
+```

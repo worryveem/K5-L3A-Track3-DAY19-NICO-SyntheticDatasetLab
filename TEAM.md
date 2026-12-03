@@ -8,7 +8,7 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 - Tên nhóm (`TenNhom`, không dấu, không khoảng trắng): `NICO`
 - Lớp: `L3A`
-- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được): Repo GitHub `K5-L3A-Track3-DAY19-NICO-SyntheticDatasetLab` *(dán link URL repo vào đây)*
+- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được): https://github.com/worryveem/K5-L3A-Track3-DAY19-NICO-SyntheticDatasetLab
 - Task nhóm chọn: Text-to-SQL tiếng Việt trên SQLite — model nhận `schema_sql` (3 bảng `khach_hang`, `san_pham`, `don_hang`) + câu hỏi tiếng Việt, trả về đúng 1 câu `SQL SELECT`; verifier thực thi và đối chiếu kết quả với `ref_sql` (kèm 2 DB ẩn chống hardcode).
 
 ## Thành viên
@@ -40,10 +40,10 @@ Phụ trách kiểm thử lừa verifier (red-team), phân tích mẫu bị lo�
 
 ### Bằng chứng
 
-- File: `redteam/attacks.py`, `redteam/test_redteam.py`, `redteam/results.md`, `redteam/rejected_examples.md`, `README.md` (nhánh `duyen`).
+- Commit (nhánh `duyen`): `a2cba0d` (thêm bộ tấn công red-team & runner), `5a21991` (kết quả red-team trước khi vá, n=20), `7fc8098` (bổ sung ca lừa nâng cấp & nháp README), `5a1af9a` (kết quả red-team sau khi vá v2, n=20), `fa54bf4` & `35a5e4b` (cập nhật README, TEAM.md và kết quả red-team), `c37a3e0` (thêm `rejected_examples.md` & chốt README/TEAM.md).
+- File: `redteam/attacks.py`, `redteam/test_redteam.py`, `redteam/results.md`, `redteam/rejected_examples.md`, `README.md`.
 - Lệnh tái tạo kết quả red-team: `python -m redteam.test_redteam --n 20`
 - Lệnh đối chiếu số liệu dataset: `python -m gen.stats data/runs.jsonl`
-- *(Lưu ý trước khi nộp: nếu `data/rejected.jsonl` hoặc phần nào chưa chạy xong kịp giờ nộp, ghi rõ tình trạng thực tế tại đây và trong `README.md`.)*
 
 ## DoMinhHoang-2A202603554
 
