@@ -27,9 +27,25 @@
 
 ## 4. Số liệu dữ liệu sinh ra
 
-*(Copy nguyên từ `data/stats.md`, tái tạo bằng lệnh `python -m gen.stats data/runs.jsonl`)*
+Nguồn: `data/runs.jsonl` (model `qwen2.5:1.5b`, 30 task × 4 lượt/task). Lệnh tái tạo: `python -m gen.stats data/runs.jsonl`.
 
-`[CHỜ HUÂN: DÁN NGUYÊN BẢNG TỪ data/stats.md]`
+| Chỉ số | Giá trị | Tỉ lệ |
+|---|---:|---:|
+| Tổng số lượt chạy | 120 | 100.0% |
+| Số task | 30 | — |
+| Số lượt giữ (`kept`, PASS) | 71 | 59.2% |
+| Số lượt loại (`rejected`, FAIL) | 49 | 40.8% |
+| Pass rate chung (`p`) | 0.592 | 59.2% |
+
+**Phân bố theo task:** 22/30 task (73.3%) có ≥ 1 PASS · 14 task (46.7%) toàn PASS · 8 task (26.7%) có cả PASS lẫn FAIL · 8 task (26.7%) toàn FAIL.
+
+| Level | Số task | Số lượt | PASS | FAIL | Pass rate (`p`) |
+|---|---:|---:|---:|---:|---:|
+| easy | 10 | 40 | 36 | 4 | 0.900 (90.0%) |
+| medium | 10 | 40 | 24 | 16 | 0.600 (60.0%) |
+| hard | 10 | 40 | 11 | 29 | 0.275 (27.5%) |
+
+*(Ngoài bộ chính `qwen2.5:1.5b` ở `data/`, nhóm có lưu thêm một lần chạy đối chứng tại `data/gpt-4o-mini/`.)*
 
 ## 5. Kết quả thử lừa Verifier (Red-team)
 
@@ -53,17 +69,20 @@ Chạy `python -m redteam.test_redteam --n 20` (seed 0–19; chi tiết trước
 
 ## 6. Mẫu bị loại tiêu biểu
 
-Xem 5–8 mẫu đại diện cho từng loại `reason` tại [`redteam/rejected_examples.md`](redteam/rejected_examples.md).
+Trong **49 lượt bị loại** (`data/rejected.jsonl`), các nhóm lý do chính gồm:
+- **`sql_error` (28 lượt / 57.1% số bị loại):** Model bịa tên cột không có trong schema (`khach_hang.ten`, `san_pham.gia`, `don_hang.gia`, `d.cate`), lỗi cú pháp (`near "FROM"`, `near "tiêu"`), gọi hàm MySQL/BigQuery không có trên SQLite (`DATE_FORMAT`, `FORMAT_DATE`), hoặc cột mơ hồ (`ambiguous column name: id`).
+- **`wrong_rows` (18 lượt / 36.7%):** SQL chạy được nhưng sai điều kiện lọc/nhóm nên trả lệch số dòng hoặc sai giá trị.
+- **`wrong_rows_hidden` (2 lượt / 4.1%):** Đúng trên DB nhìn thấy nhưng sai trên DB ẩn `hidden#1` (điều kiện ăn may/hardcode).
+- **`wrong_columns` (1 lượt / 2.0%):** Trả thừa cột (cần 2 cột, nhận 3).
 
-- `[CHỜ HUÂN: TÓM TẮT 2–3 LÝ DO BỊ LOẠI PHỔ BIẾN NHẤT TỪ data/rejected.jsonl]`
+Xem phân tích chi tiết các mẫu đại diện kèm SQL thật tại [`redteam/rejected_examples.md`](redteam/rejected_examples.md).
 
 ## 7. Giới hạn & Dữ liệu còn thiếu
 
 - **Chỉ so kết quả trên 3 DB (1 nhìn thấy + 2 ẩn):** Giảm mạnh nhưng không loại bỏ hoàn toàn câu SQL sai logic tình cờ khớp kết quả; `id` và `ten` giữ nguyên trong DB ẩn nên lọc theo `id IN (...)` chỉ bị bắt khi thuộc tính sinh lại làm đổi tập kết quả.
 - **Định dạng chặt:** SQL đúng nhưng có lời dẫn phía trước mà không bọc trong khối ```` ``` ```` bị FAIL (`not_select`), có thể làm pass rate thấp hơn năng lực SQL thực của model.
 - **Phạm vi dữ liệu hẹp:** Chỉ 15 template tiếng Việt, dữ liệu năm 2024, không có giá trị `NULL`; timeout 2 giây theo thời gian thực phụ thuộc cấu hình máy.
-- `[CHỜ HUÂN: GHI RÕ PHẦN NÀO CHƯA CHẠY ĐƯỢC HOẶC DỮ LIỆU CÒN THIẾU NẾU CÓ]`
-
+- **Phân bố độ khó lệch ở `qwen2.5:1.5b`:** Nhóm `easy` đạt `p = 0.900` (khá dễ) trong khi `hard` chỉ đạt `p = 0.275` và còn 8/30 task (26.7%) toàn FAIL, chưa đủ mẫu `kept` cho mọi task khó.
 ## 8. Cách chạy lại từ đầu
 
 ```bash
