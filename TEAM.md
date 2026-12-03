@@ -47,7 +47,51 @@ Phụ trách kiểm thử lừa verifier (red-team), phân tích mẫu bị lo�
 
 ## DoMinhHoang-2A202603554
 
-*(Hoàng tự điền phần Environment & Verifier)*
+### Phần việc phụ trách
+
+Phần 1: environment và verifier. Phụ trách `env/sql_env.py`, `env/selfcheck.py`, `env/difficulty.py`,
+`env/NOTES.md`; merge bản v1 vào `main` để Huân và Duyên dùng.
+
+### Đóng góp cụ thể
+
+- **Environment** (`reset(seed)`, `make_tasks`): DB SQLite gồm 3 bảng `khach_hang`, `san_pham`,
+  `don_hang`, dữ liệu giả tiếng Việt sinh theo seed. 15 template câu hỏi chia 3 level. Lúc sinh,
+  mỗi task được kiểm: kết quả không rỗng, không có hai dòng bằng nhau ở khoá sắp xếp, top-k đủ k dòng.
+- **Verifier** (`verify(task, output) -> (passed, reason)`):
+  - Chỉ nhận 1 câu SELECT/WITH.
+  - DB mở `query_only`, authorizer chặn ghi, ATTACH, PRAGMA và load_extension; timeout 2 giây.
+  - So kết quả với `ref_sql`: so như multiset, có ORDER BY thì so cả thứ tự, so chặt kiểu dữ liệu.
+  - Chạy thêm 2 DB ẩn để chặn kiểu đọc dữ liệu trong prompt rồi hardcode đáp án.
+  - Có 14 mã lý do FAIL.
+- **Tự kiểm** (`python -m env.selfcheck`, seed 0–199):
+  - ref_sql PASS 200/200.
+  - Cả 200 task có 2 DB ẩn cho kết quả khác DB nhìn thấy.
+  - 17 kiểu lừa verifier, 0 ca lọt (chỉ tính trên task mà kiểu lừa áp dụng được).
+- **Phân tích red team của Duyên (v2):** kiểm từng ca trong 3 kiểu Duyên báo lọt. Cả 3 đều là output
+  vốn đúng: cột toàn TEXT / task không có ORDER BY / ref không có WHERE. Đã tách mã `wrong_type` và
+  thêm 3 kiểu này vào selfcheck.
+- **Kiểm verifier trên dữ liệu thật (v3):**
+  - Đọc tay 21 lượt FAIL không phải lỗi SQL: 19 lượt verifier chấm đúng, 2 lượt là ca biên do DB ẩn
+    (sql-00022).
+  - Đọc 8 ca `syntax error`: đều là lỗi thật của model.
+  - Đọc 20/71 lượt PASS ở medium/hard: đều đúng ngữ nghĩa.
+- **Độ khó** (`python -m env.difficulty data/runs.jsonl`): tính p theo template. Kết quả: 5 template
+  luôn PASS, `h_above_avg` và `h_monthly` luôn FAIL. Quyết định đóng băng env để dataset đã sinh
+  vẫn tái tạo được; đề xuất cách hiệu chỉnh ghi trong `env/NOTES.md`.
+- Có dùng AI coding assistant (Claude Code) để viết code `env/`, chạy kiểm thử và phân tích dữ liệu.
+  Mọi số liệu đều sinh ra từ lệnh ghi bên dưới.
+
+### Bằng chứng
+
+- Commit: `134cfaa` (env + verifier + selfcheck), `5f0a412` (phân tích red team v2, `wrong_type`),
+  và commit v3 (kiểm trên dữ liệu thật, `env/difficulty.py`).
+- Lệnh tái tạo:
+  ```bash
+  python -m env.selfcheck                          # ref 200/200, 17 kiểu lừa đều 0 lọt
+  python -m env.difficulty data/runs.jsonl         # p theo template, ghi env/difficulty.md
+  ```
+- Chi tiết: `env/NOTES.md` (verifier kiểm gì / không kiểm gì, các lần vá, bảng kiểm dữ liệu thật),
+  `env/difficulty.md`.
 
 ## NguyenDucHuan-2A202603690
 

@@ -90,8 +90,15 @@ Các câu sai thì FAIL đúng mã: thiếu DISTINCT → `wrong_rows`, sắp x�
   bị FAIL vì timeout (với DB vài chục dòng thì rất khó xảy ra).
 - **Câu hỏi sinh từ 15 template**, nên độ đa dạng ngôn ngữ thấp. Chỉ có tiếng Việt, chỉ năm 2024,
   không có NULL trong dữ liệu.
-- **Độ khó chưa được hiệu chỉnh:** pass rate *p* theo level phụ thuộc model Huân chạy, chưa đo.
-  Nếu *p* lệch khỏi khoảng 0.3–0.7 thì chỉnh bằng cách đổi template trong `TEMPLATES`.
+- **Độ khó chưa cân:** với qwen2.5:1.5b, easy quá dễ (p = 0.900), hard hơi khó (p = 0.275), và chỉ
+  8/30 task có cả PASS lẫn FAIL. Đã phân tích theo template nhưng **cố ý không sửa env** (xem mục
+  "Hiệu chỉnh độ khó" bên dưới).
+- **Câu hỏi `m_cat_revenue` dễ gây hiểu sai:** cụm "(so_luong × gia, nghìn đồng)" khiến model chia
+  cho 1000 (7/8 lượt có `/ 1000`: 5 lượt FAIL `wrong_rows`, 2 lượt kia lỗi cột). Verifier chấm đúng
+  theo đề, nhưng lỗi một phần nằm ở cách viết đề.
+- **DB ẩn có thể phi thực tế:** danh mục của sản phẩm được sinh lại, nên "Chảo chống dính" có thể
+  thành "Thời trang". Hệ quả: câu SQL thêm điều kiện thừa nhưng đúng với dữ liệu thật (vd
+  `danh_muc = 'Gia dụng'`) bị FAIL `wrong_rows_hidden` (2 lượt, sql-00022).
 
 ## Các lần vá
 - **v1:** bản đầu. Smoke test 14 kiểu, 0 ca lọt.
@@ -112,3 +119,63 @@ Các câu sai thì FAIL đúng mã: thiếu DISTINCT → `wrong_rows`, sắp x�
   - Kiểu đảo thứ tự giờ đảo đúng thứ tự dòng của ref (`ROW_NUMBER() OVER ()` rồi `ORDER BY rn DESC`).
     Cách `ORDER BY 1 DESC` không chắc đảo được, vì cột 1 chưa chắc là khoá sắp xếp.
   - Gợi ý cho bảng red team trong README: tính "lọt / số task áp dụng được" thay vì "/20".
+
+- **v3 (kiểm verifier trên dữ liệu thật của Huân, qwen2.5:1.5b, 30 task × 4 lượt = 120 lượt):**
+  không đổi code verifier. Chấm lại cả `data/runs.jsonl` lẫn `data/gpt-4o-mini/runs.jsonl` bằng
+  verifier hiện tại: 0 lượt đổi kết quả (Huân đã kiểm).
+
+## Kiểm verifier trên dữ liệu thật (đọc tay, Hoàng)
+Mục tiêu là trả lời câu hỏi trong rubric: verifier có thật sự nói được đúng sai trên output của
+model thật, chứ không chỉ trên các ca lừa do nhóm tự viết?
+
+**21 lượt FAIL không phải lỗi SQL** (`wrong_rows` 18, `wrong_rows_hidden` 2, `wrong_columns` 1):
+đã đọc từng câu SQL, so với ref và câu hỏi.
+
+| Nhóm lỗi của model | Lượt | Task | Verifier chấm |
+|---|---:|---|---|
+| So với trung bình **từng dòng đơn hàng** thay vì trung bình **từng khách** | 6 | h_above_avg (00002, 00005, 00023, 00026) | Đúng (sai thật) |
+| Chia doanh thu cho 1000 dù đề nói đơn vị đã là nghìn đồng | 5 | m_cat_revenue (00001, 00004) | Đúng theo đề, nhưng đề dễ gây hiểu sai |
+| `INNER JOIN don_hang` nên chỉ đếm khách đã mua | 4 | m_city_count (00010, 00025) | Đúng (sai thật) |
+| `JOIN don_hang` khi đếm sản phẩm, nên đếm số dòng đơn hàng | 2 | e_count_cat (00003) | Đúng (sai thật) |
+| Thêm `danh_muc = 'Gia dụng'` mà đề không yêu cầu | 2 | m_buyers_of (00022) | **Ca biên** (xem dưới) |
+| `gia > 966000` (quên đơn vị nghìn đồng) | 1 | e_price (00015) | Đúng (sai thật) |
+| Trả thêm cột `id` (đề yêu cầu 2 cột) | 1 | h_topk (00029) | Đúng (sai thật) |
+| **Tổng** | **21** | | 19 đúng · 2 ca biên · 0 chấm nhầm rõ ràng |
+
+**Ca biên sql-00022:** điều kiện thêm vào là thừa nhưng đúng trên DB model được xem, nên PASS trên
+DB nhìn thấy và FAIL trên DB ẩn. Nhóm giữ FAIL vì không muốn đưa vào dataset những câu SQL dựa vào
+điều kiện mà đề không nói. Đổi lại, nếu coi tên sản phẩm luôn đi kèm đúng một danh mục thì đây là
+false negative do DB ẩn sinh lại danh mục. Muốn sửa: DB ẩn giữ cặp tên sản phẩm–danh mục theo
+`PRODUCTS` và thay vào đó đổi tập sản phẩm. Nhóm chưa làm vì sửa sẽ đổi kết quả chấm của dataset
+đã sinh.
+
+**28 lượt `sql_error`** là lỗi SQLite báo trên chính câu SQL của model: cột không tồn tại, hàm của
+MySQL (`DATE_FORMAT`, `FORMAT_DATE`, `EXTRACT`), alias tiếng Việt có dấu cách. Đã đọc 8 ca
+`syntax error`: cả 8 đều là lỗi thật, không phải do verifier tách SQL sai khỏi khối ```.
+
+**PASS:** đã đọc 20/71 lượt PASS ở medium/hard (trừ m_cat_qty và m_orders_in_city vì quá đơn giản):
+cả 20 đều đúng ngữ nghĩa. Chưa đọc hết 71 lượt.
+
+## Hiệu chỉnh độ khó
+Lệnh `python -m env.difficulty data/runs.jsonl` tính lại từ file và lưu vào
+[difficulty.md](difficulty.md). Tổng theo level khớp với `data/stats.md`: easy 36/40, medium 24/40,
+hard 11/40. Script cũng kiểm tra câu hỏi trong dataset trùng với env hiện tại (0 lệch).
+
+| Template | p (qwen2.5:1.5b) | Nhận xét |
+|---|---:|---|
+| e_cat_sorted, e_city, e_year, m_cat_qty, m_orders_in_city | 1.000 | Luôn PASS → không có tín hiệu cho DPO/RL |
+| h_above_avg | 0.000 (4 task) | Luôn FAIL, ref vẫn PASS → model không giải được |
+| h_monthly | 0.000 (2 task) | Luôn FAIL; 7/8 lượt dùng hàm ngày không có trong SQLite (`DATE_FORMAT`, `FORMAT_DATE`, `EXTRACT`) |
+| e_count_cat, m_buyers_of, m_cat_revenue, m_city_count, h_topk, h_unsold, e_price | 0.125–0.917 | Có cả PASS lẫn FAIL |
+
+So sánh: gpt-4o-mini đạt easy 1.000 · medium 1.000 · hard 0.875 trên cùng 30 task, nên với model
+mạnh thì env này quá dễ.
+
+**Quyết định: đóng băng env, không sửa `TEMPLATES` sau khi đã sinh dataset.** Lý do: `reset(seed)`
+quyết định task. Sửa template thì `python -m gen.run` không còn tái tạo được dataset và số liệu đã
+nộp, mà máy hiện tại không có Ollama để chạy lại với env mới. Đề xuất cho bản sau (chưa làm, chưa đo):
+1. Bỏ hoặc làm khó thêm 5 template luôn PASS (vd thêm điều kiện thứ hai, thêm sắp xếp).
+2. `h_above_avg`: ghi rõ trong đề "trung bình của tổng chi tiêu mỗi khách".
+   `h_monthly`: nhắc "SQLite, dùng strftime".
+3. `m_cat_revenue`: đổi thành "giữ nguyên đơn vị nghìn đồng, không quy đổi".
+4. Sinh độ khó theo từng task: chạy thử k lượt, chỉ giữ task có 0 < p < 1.
