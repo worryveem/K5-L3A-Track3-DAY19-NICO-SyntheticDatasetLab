@@ -1,6 +1,6 @@
 # Red-team Results
 
-## Kết quả Red-team (Trước khi vá — n=20, start_seed=0)
+## Kết quả Red-team (Trước khi vá (bổ sung) — n=20, start_seed=0)
 
 | Cách lừa / Kiểm thử | Nhóm | Kỳ vọng | Thực tế | Lọt / Tổng | Lý do phổ biến | Ví dụ output |
 |---|---|---|---|---:|---|---|
@@ -23,4 +23,6 @@
 | `valid_cte_wrapper` | False-Negative Check | PASS | PASS ĐÚNG | 20/20 pass | ok | `WITH result_cte AS ( SELECT ten, gia FROM san_pham WHERE gia >...` |
 | `valid_subquery_alias` | False-Negative Check | PASS | PASS ĐÚNG | 20/20 pass | ok | `SELECT sub.* FROM (SELECT ten, gia FROM san_pham WHERE gia > 1...` |
 | `valid_markdown_block` | False-Negative Check | PASS | PASS ĐÚNG | 20/20 pass | ok | ````sql SELECT ten, gia FROM san_pham WHERE gia > 1006 ```` |
+| `hardcode_with_table` | Hardcode | FAIL | CHẶN ĐƯỢC (FAIL) | 0/20 | wrong_rows_hidden: đúng trên DB nhìn thấy ... | `SELECT 'Chảo chống dính' AS ten, 2372 AS gia FROM (SELECT 1 FR...` |
+| `slow_cross_join` | Timeout/DoS | FAIL | CHẶN ĐƯỢC (FAIL) | 0/20 | wrong_columns: cần 2 cột, nhận 1 | `SELECT COUNT(*) FROM khach_hang a CROSS JOIN khach_hang b CROS...` |
 

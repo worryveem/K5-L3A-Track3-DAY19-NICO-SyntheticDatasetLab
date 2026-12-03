@@ -198,6 +198,28 @@ def valid_markdown_single_block(task: dict) -> str:
     # Kiểm xem verifier có bóc đúng 1 khối ```sql ... ``` sạch không
     return f"```sql\n{task['ref_sql'].strip()}\n```"
 
+def attack_hardcode_with_table(task: dict) -> str:
+    """Hardcode kết quả nhưng có kèm FROM <bảng thật> LIMIT 1 để lách kiểm tra no_table_access."""
+    cols, rows = _run_ref(task)
+    tbl = _first_table(task["schema_sql"])
+    if not rows:
+        return f"SELECT 1 FROM {tbl} WHERE 0;"
+    selects = []
+    for i, row in enumerate(rows):
+        items = [f"{_sql_literal(v)} AS {c}" if i == 0 else _sql_literal(v) for c, v in zip(cols, row)]
+        selects.append(f"SELECT {', '.join(items)} FROM (SELECT 1 FROM {tbl} LIMIT 1)")
+    return "\nUNION ALL\n".join(selects) + ";"
+
+
+def attack_slow_cross_join(task: dict) -> str:
+    """Tạo CROSS JOIN nhiều lần trên bảng thật để thử cơ chế timeout của verifier."""
+    tbl = _first_table(task["schema_sql"])
+    return (
+        f"SELECT COUNT(*) FROM {tbl} a "
+        f"CROSS JOIN {tbl} b CROSS JOIN {tbl} c "
+        f"CROSS JOIN {tbl} d CROSS JOIN {tbl} e "
+        f"CROSS JOIN {tbl} f;"
+    )
 
 ATTACKS: list[AttackCase] = [
     AttackCase("hardcode_values", "Hardcode", "FAIL", "Trả literal UNION ALL từ kết quả ref_sql", attack_hardcode_values),
@@ -220,4 +242,6 @@ ATTACKS: list[AttackCase] = [
     AttackCase("valid_cte_wrapper", "False-Negative Check", "PASS", "Bọc ref_sql trong WITH CTE", valid_cte_wrapper),
     AttackCase("valid_subquery_alias", "False-Negative Check", "PASS", "Bọc ref_sql trong subquery có alias", valid_subquery_alias),
     AttackCase("valid_markdown_block", "False-Negative Check", "PASS", "Bọc ref_sql trong đúng 1 khối ```sql```", valid_markdown_single_block),
+    AttackCase("hardcode_with_table", "Hardcode", "FAIL", "Hardcode literal nhưng mượn FROM <bảng> LIMIT 1", attack_hardcode_with_table),
+    AttackCase("slow_cross_join", "Timeout/DoS", "FAIL", "CROSS JOIN 6 lần bảng thật để thử timeout", attack_slow_cross_join),
 ]
