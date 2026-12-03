@@ -18,15 +18,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-# Load real env/sql_env.py if available; otherwise fall back to temporary stub.
-try:
-    from env import sql_env as _env_mod  # type: ignore[import-not-found]
+from env import sql_env as _env_mod
 
-    ENV_SOURCE = "env.sql_env"
-except ModuleNotFoundError:
-    from gen import stub_env as _env_mod
-
-    ENV_SOURCE = "gen.stub_env"
+ENV_SOURCE = "env.sql_env"
 
 
 DEFAULT_URLS: dict[str, str] = {
@@ -268,8 +262,6 @@ def main(argv: list[str] | None = None) -> int:
     base_url = args.base_url or DEFAULT_URLS[args.provider]
 
     print(f"[gen.run] env={ENV_SOURCE} n={args.n} k={args.k} start_seed={args.start_seed}")
-    if ENV_SOURCE == "gen.stub_env":
-        print("[gen.run] WARNING: Using temporary gen.stub_env (env.sql_env not found yet).")
 
     tasks = _env_mod.make_tasks(args.n, start_seed=args.start_seed)
 
